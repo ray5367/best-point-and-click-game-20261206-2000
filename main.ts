@@ -1,12 +1,12 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// Mothlight — The Keeper's Last Candle (Node 22, standard library only): a point-and-click
+// adventure for best-point-and-click-game-20261206-2000. Wren, the keeper's apprentice, lights
+// the great lamp alone: nine deeds across the cottage, from the locked drawer to the oil crank,
+// with moths, a crow named Pip, and a lamp that must burn before dark. The game is this
+// directory's game/ folder, plain static files a desktop browser loads offline (game/index.html
+// and its ES modules, no library and no network request). This program hands it in: it
+// pre-flights game/ and screenshots/, copies them beside this file to /output, and writes
+// /output/dossier.json, the summary the judge reads, with the vendored make.fun library.
+// Put 3 or 4 PNG or JPEG screenshots in screenshots/ (the first by name is the cover).
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
@@ -21,6 +21,18 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// Pre-flight: refuse to hand in a broken tree. The kit's cpSync would throw a bare ENOENT
+// halfway through copying; naming the missing path here tells the builder exactly what to fix.
+const gameDir = join(here, 'game');
+const gameIndex = join(gameDir, 'index.html');
+const preflightMissing: string[] = [];
+if (!existsSync(gameDir)) preflightMissing.push('game/ (the game directory is missing)');
+if (!existsSync(gameIndex)) preflightMissing.push('game/index.html (the page a browser opens)');
+if (preflightMissing.length > 0) {
+  for (const missing of preflightMissing) console.error(`main.ts: cannot build: ${missing}`);
+  process.exit(1);
+}
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
@@ -49,6 +61,30 @@ try {
   // grader keeps a run's output from you, so a local run (above) is where you read this before you submit.
   console.error(refusalReport(out, 'game', caps, err));
   process.exitCode = 1;
+}
+
+// Build summary: what actually landed in /output, counted from the output tree itself, so a
+// local run shows the entry is complete before it is submitted.
+if (process.exitCode !== 1) {
+  const countFiles = (dir: string): number => {
+    let total = 0;
+    const stack = [dir];
+    while (stack.length > 0) {
+      const current = stack.pop()!;
+      for (const entry of readdirSync(current, { withFileTypes: true })) {
+        const child = join(current, entry.name);
+        if (entry.isDirectory()) stack.push(child);
+        else if (entry.isFile()) total++;
+      }
+    }
+    return total;
+  };
+  const gameFiles = countFiles(join(out, 'game'));
+  const shotFiles = existsSync(join(out, 'screenshots'))
+    ? readdirSync(join(out, 'screenshots')).filter((name) => !name.startsWith('.')).length
+    : 0;
+  const dossierBytes = lstatSync(join(out, 'dossier.json')).size;
+  console.log(`main.ts: built ${gameFiles} game files, ${shotFiles} screenshots, dossier.json ${dossierBytes.toLocaleString('en-US')} bytes -> ${out}`);
 }
 
 // ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
